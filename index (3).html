@@ -1,0 +1,734 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>BATTLE TRAINING PRO</title>
+
+<!-- 截圖用 -->
+<script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+<!-- 圖表用 -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+
+<style>
+  body{margin:0;background:radial-gradient(circle at top,#3a0ca3,#000);font-family:Arial,sans-serif;color:#fff;min-height:100vh}
+  .container{max-width:980px;margin:auto;padding:16px;text-align:center}
+  h1{letter-spacing:3px;color:#00f5ff;text-shadow:0 0 12px #00f5ff;margin:10px 0 6px}
+  .sub{font-size:13px;color:#cfcfcf;line-height:1.45;margin-bottom:10px}
+  .panel{text-align:left;background:rgba(0,0,0,.55);border:1px solid rgba(0,245,255,.25);border-radius:16px;padding:14px;margin:12px 0;box-shadow:0 0 18px rgba(0,245,255,.12)}
+  .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+  .btn{padding:14px 16px;border:none;border-radius:14px;font-weight:900;cursor:pointer}
+  .btn:disabled{opacity:.45;cursor:not-allowed}
+  .primary{background:linear-gradient(135deg,#ff00c8,#00f5ff);color:#000;box-shadow:0 0 14px rgba(255,0,200,.25)}
+  .secondary{background:linear-gradient(135deg,#00f5ff,#ffe600);color:#000}
+  .ghost{background:linear-gradient(135deg,rgba(255,0,200,.18),rgba(0,245,255,.18));color:#fff;border:1px solid rgba(255,255,255,.16)}
+  .danger{background:linear-gradient(135deg,#ff3b3b,#ff00c8);color:#000}
+  input,select{padding:12px;border-radius:12px;border:1px solid rgba(255,255,255,.12);background:rgba(0,0,0,.35);color:#fff;outline:none}
+  select{min-width:260px}
+  .muted{color:#bfbfbf}
+  .ok{color:#00f5ff;font-weight:900}
+  .bad{color:#ff6b6b;font-weight:900}
+  .divider{height:1px;background:rgba(255,255,255,.10);margin:12px 0}
+  .pill{padding:10px 10px;border-radius:12px;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.05);font-size:14px;line-height:1.35;margin-top:8px}
+  .pill b{color:#00f5ff}
+
+  /* Cards */
+  .cards{display:grid;grid-template-columns:repeat(2,1fr);gap:14px;margin-top:12px}
+  .card{perspective:1000px}
+  .card-inner{position:relative;width:100%;padding-top:135%;transition:transform .8s;transform-style:preserve-3d}
+  .card.flip .card-inner{transform:rotateY(180deg)}
+  .face{position:absolute;inset:0;border-radius:18px;backface-visibility:hidden;display:flex;flex-direction:column;justify-content:center;align-items:center;padding:14px;font-weight:900;text-align:center}
+  .back{background:linear-gradient(135deg,#111,#333);border:2px solid #00f5ff;font-size:22px;letter-spacing:2px}
+  .front{background:linear-gradient(135deg,#ff00c8,#3a0ca3);transform:rotateY(180deg)}
+  .round{font-size:14px;color:#ffe600;margin-bottom:6px}
+  .move{font-size:20px;color:#00f5ff;margin-bottom:6px}
+  .rule{font-size:16px;color:#fff}
+
+  /* Ratings */
+  .ratingGrid{display:grid;gap:10px;margin-top:10px}
+  .ratingRow{display:grid;grid-template-columns:120px 1fr 44px;gap:10px;align-items:center}
+  .ratingRow label{font-weight:900;color:#00f5ff;font-size:13px}
+  .ratingRow input[type="range"]{width:100%}
+  .scoreBox{text-align:center;padding:8px 6px;border-radius:12px;border:1px solid rgba(255,255,255,.14);background:rgba(0,0,0,.25);font-weight:900}
+
+  /* History */
+  details{border:1px solid rgba(255,255,255,.10);background:rgba(255,255,255,.04);border-radius:14px;padding:10px 10px}
+  summary{cursor:pointer;font-weight:900;color:#00f5ff;outline:none}
+  .histList{display:grid;gap:10px;margin-top:10px}
+  .grid2{display:grid;grid-template-columns:1fr;gap:12px}
+  @media(min-width:900px){ .grid2{grid-template-columns:1fr 1fr;} }
+  canvas{background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.10);border-radius:12px;padding:8px}
+</style>
+</head>
+
+<body>
+<div class="container">
+  <h1>BATTLE TRAINING</h1>
+  <div class="sub">
+    流程：抽題預覽 → 練完評分 → 確認紀錄（雲端存檔）｜抽題會避開「上一筆確認」整組內容不重複
+  </div>
+
+  <!-- LOGIN -->
+  <div class="panel">
+    <div class="row">
+      <div id="loginState">尚未登入</div>
+      <div id="roleState" class="muted"></div>
+    </div>
+    <div class="row" style="margin-top:10px;">
+      <button class="btn primary" id="btnLogin">Google 登入</button>
+      <button class="btn ghost" id="btnLogout">登出</button>
+    </div>
+    <div id="gateMsg" class="bad" style="margin-top:10px;"></div>
+    <div id="debugMsg" class="muted" style="margin-top:6px;"></div>
+  </div>
+
+  <!-- APP -->
+  <div id="appPanel" class="panel" style="display:none;">
+    <div class="row" style="justify-content:space-between;">
+      <div>
+        <div class="ok">✅ 你在允許名單內</div>
+        <div class="muted" id="userTip"></div>
+      </div>
+      <button class="btn ghost" id="btnShot" disabled>📸 匯出圖片</button>
+    </div>
+
+    <div class="divider"></div>
+
+    <div class="row" style="justify-content:center;">
+      <button class="btn primary" id="btnStart">🚀 抽訓練題目（預覽）</button>
+      <button class="btn ghost" id="btnReroll" disabled>🎲 重抽（預覽）</button>
+      <button class="btn secondary" id="btnConfirm" disabled>✅ 確認紀錄（雲端）</button>
+    </div>
+
+    <!-- Share Area -->
+    <div id="shareArea">
+      <div class="pill">
+        <span class="muted">分享抬頭：</span>
+        <b id="shareTitle">—</b>
+        <div class="muted" id="shareTime">—</div>
+      </div>
+
+      <div id="cards" class="cards"></div>
+
+      <div class="divider"></div>
+
+      <div style="font-weight:900;color:#ffe600;margin-bottom:6px;">訓練評分（1~5）</div>
+      <div class="ratingGrid">
+        <div class="ratingRow"><label>音樂性</label><input id="r_music" type="range" min="1" max="5" value="3"><div class="scoreBox" id="s_music">3</div></div>
+        <div class="ratingRow"><label>質地</label><input id="r_texture" type="range" min="1" max="5" value="3"><div class="scoreBox" id="s_texture">3</div></div>
+        <div class="ratingRow"><label>速度差</label><input id="r_speed" type="range" min="1" max="5" value="3"><div class="scoreBox" id="s_speed">3</div></div>
+        <div class="ratingRow"><label>保持移動</label><input id="r_move" type="range" min="1" max="5" value="3"><div class="scoreBox" id="s_move">3</div></div>
+        <div class="ratingRow"><label>整體</label><input id="r_overall" type="range" min="1" max="5" value="3"><div class="scoreBox" id="s_overall">3</div></div>
+      </div>
+    </div>
+
+    <div class="divider"></div>
+
+    <!-- My History + Charts -->
+    <details open>
+      <summary>📚 我的雲端歷史（最近 10 筆）＋統計</summary>
+      <div class="grid2" style="margin-top:12px;">
+        <div>
+          <div class="pill"><b>最近 10 筆</b><div class="muted">（只記錄你按「確認紀錄」的內容）</div></div>
+          <div id="myHistory" class="histList"></div>
+        </div>
+        <div>
+          <div class="pill"><b>評分統計</b><div class="muted">折線＝整體分｜長條＝各面向平均</div></div>
+          <canvas id="chartLine" height="220"></canvas>
+          <div style="height:12px;"></div>
+          <canvas id="chartBar" height="220"></canvas>
+        </div>
+      </div>
+    </details>
+  </div>
+
+  <!-- ADMIN -->
+  <div id="adminPanel" class="panel" style="display:none;">
+    <div class="ok">🛡️ 教練後台：名單管理＋查看學生紀錄＋統計</div>
+
+    <div class="divider"></div>
+
+    <div class="row">
+      <input id="addEmail" placeholder="新增允許選手 email（例：dancer@gmail.com）" />
+      <button class="btn secondary" id="btnAdd">新增</button>
+    </div>
+    <div class="row" style="margin-top:8px;">
+      <input id="removeEmail" placeholder="移除/停權選手 email" />
+      <button class="btn danger" id="btnRemove">移除</button>
+    </div>
+    <div id="adminMsg" class="muted" style="margin-top:10px;"></div>
+
+    <div class="divider"></div>
+
+    <div class="row">
+      <select id="studentSelect">
+        <option value="">（選擇學生）</option>
+      </select>
+      <button class="btn ghost" id="btnLoadStudent">載入學生資料</button>
+    </div>
+
+    <div id="studentArea" style="display:none;">
+      <div class="pill">
+        <span class="muted">學生：</span><b id="studentTitle">—</b>
+        <div class="muted" id="studentMeta">—</div>
+      </div>
+
+      <div class="grid2" style="margin-top:12px;">
+        <div>
+          <div class="pill"><b>學生最近 10 筆</b></div>
+          <div id="studentHistory" class="histList"></div>
+        </div>
+        <div>
+          <div class="pill"><b>學生評分統計</b></div>
+          <canvas id="chartLineStu" height="220"></canvas>
+          <div style="height:12px;"></div>
+          <canvas id="chartBarStu" height="220"></canvas>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-app.js";
+  import {
+    getAuth, GoogleAuthProvider,
+    signInWithPopup, signInWithRedirect, getRedirectResult,
+    signOut, onAuthStateChanged, setPersistence, browserLocalPersistence
+  } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-auth.js";
+  import {
+    getFirestore, doc, getDoc, setDoc, deleteDoc,
+    collection, addDoc, getDocs, query, orderBy, limit
+  } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js";
+
+  // 允許名單（docId = email）
+  const ALLOWLIST_COL = "allowUsers";
+  // 教練名單（docId = email, role:"coach"）
+  const COACH_COL = "coaches";
+  // records/{email}/items/{autoId} + records/{email}/meta/state (lastSig)
+  const RECORDS_ROOT = "records";
+
+  const firebaseConfig = {
+    apiKey: "AIzaSyDqwvRJEEPPvT0-PUY9bTTwbikD9mI21XQ",
+    authDomain: "breaking-814bf.firebaseapp.com",
+    projectId: "breaking-814bf",
+    storageBucket: "breaking-814bf.firebasestorage.app",
+    messagingSenderId: "1061448738181",
+    appId: "1:1061448738181:web:29ce05df24b74bdf15d0ec",
+    measurementId: "G-7KD2654Y69"
+  };
+
+  const app = initializeApp(firebaseConfig);
+  const auth = getAuth(app);
+  const db = getFirestore(app);
+
+  // DOM
+  const $ = (id) => document.getElementById(id);
+
+  const btnLogin   = $("btnLogin");
+  const btnLogout  = $("btnLogout");
+
+  const loginState = $("loginState");
+  const roleState  = $("roleState");
+  const gateMsg    = $("gateMsg");
+  const debugMsg   = $("debugMsg");
+  debugMsg.textContent = `url=${location.href}`;
+  const appPanel   = $("appPanel");
+  const adminPanel = $("adminPanel");
+
+  const btnShot    = $("btnShot");
+  const btnStart   = $("btnStart");
+  const btnReroll  = $("btnReroll");
+  const btnConfirm = $("btnConfirm");
+
+  const shareTitle = $("shareTitle");
+  const shareTime  = $("shareTime");
+  const cardsBox   = $("cards");
+  const userTip    = $("userTip");
+
+  const myHistory  = $("myHistory");
+  const chartLineEl= $("chartLine");
+  const chartBarEl = $("chartBar");
+
+  const addEmail   = $("addEmail");
+  const removeEmail= $("removeEmail");
+  const btnAdd     = $("btnAdd");
+  const btnRemove  = $("btnRemove");
+  const adminMsg   = $("adminMsg");
+
+  const studentSelect = $("studentSelect");
+  const btnLoadStudent= $("btnLoadStudent");
+  const studentArea   = $("studentArea");
+  const studentTitle  = $("studentTitle");
+  const studentMeta   = $("studentMeta");
+  const studentHistory= $("studentHistory");
+  const chartLineStuEl= $("chartLineStu");
+  const chartBarStuEl = $("chartBarStu");
+
+  // =========================
+  // Auth（修正：只要 iOS 一律用 Redirect）
+  // =========================
+  const provider = new GoogleAuthProvider();
+  const ua = navigator.userAgent || "";
+  const isIOS = /iPhone|iPad|iPod/i.test(ua);
+
+  await setPersistence(auth, browserLocalPersistence);
+
+  // redirect 回來一定要接（避免 iOS 回來像沒登入）
+  try {
+    const rr = await getRedirectResult(auth);
+    if (rr?.user?.email) debugMsg.textContent = `redirect ok: ${rr.user.email}`;
+  } catch (e) {
+    debugMsg.textContent = e?.code ? `redirect: ${e.code}` : "";
+  }
+
+  async function doLogin(){
+    debugMsg.textContent = "";
+    gateMsg.textContent = "";
+
+    // ✅ iOS 全部 redirect（Safari/Chrome/內建瀏覽器都穩）
+    if (isIOS){
+      await signInWithRedirect(auth, provider);
+      return;
+    }
+
+    // 非 iOS：先 popup，失敗就 redirect
+    try{
+      await signInWithPopup(auth, provider);
+    }catch(e){
+      debugMsg.textContent = e?.code ? `popup: ${e.code} → redirect` : "popup 失敗 → redirect";
+      await signInWithRedirect(auth, provider);
+    }
+  }
+
+  async function doLogout(){
+    debugMsg.textContent = "";
+    gateMsg.textContent = "";
+    await signOut(auth);
+  }
+
+  btnLogin.addEventListener("click", doLogin);
+  btnLogout.addEventListener("click", doLogout);
+
+  // =========================
+  // 抽題資料
+  // =========================
+  const fixedRounds = ["Top Rock","Go Down","Footwork","Set"];
+  const pool = {
+    "Top Rock": ["Rock 基本律動", "方向變化", "層次切換", "節奏斷點", "手臂線條"],
+    "Go Down":  ["乾淨落地", "控制重心", "突然下降", "地板切入", "假動作落地"],
+    "Footwork": ["節奏腳步", "角度轉換", "近身滑動", "加速爆點", "連接流暢"],
+    "Set":      ["Freeze 定點", "Power 連接", "假 power", "角度 pose", "呼吸停頓"]
+  };
+  const rules = ["音樂表現","質地呈現","速度差呈現","保持移動","空間運用","角度變化","呼吸控制","乾淨度"];
+
+  function shuffle(arr){
+    const a = [...arr];
+    for(let i=a.length-1;i>0;i--){
+      const j = Math.floor(Math.random()*(i+1));
+      [a[i],a[j]]=[a[j],a[i]];
+    }
+    return a;
+  }
+
+  function nowText(ts){
+    const d = new Date(ts);
+    return d.toLocaleString();
+  }
+
+  // 狀態
+  let currentUser = null;
+  let isAllowed = false;
+  let isCoach = false;
+
+  let preview = null;
+  let chartLine = null, chartBar = null;
+  let chartLineStu = null, chartBarStu = null;
+
+  // Firestore helpers
+  function allowDoc(email){ return doc(db, ALLOWLIST_COL, email); }
+  function coachDoc(email){ return doc(db, COACH_COL, email); }
+  function recordsMetaDoc(email){ return doc(db, RECORDS_ROOT, email, "meta", "state"); }
+  function recordsItemsCol(email){ return collection(db, RECORDS_ROOT, email, "items"); }
+
+  // Gate：允許名單 + 教練
+  async function checkGate(user){
+    gateMsg.textContent = "";
+    roleState.textContent = "";
+
+    if(!user?.email){
+      isAllowed = false;
+      isCoach = false;
+      return;
+    }
+
+    const email = user.email.toLowerCase();
+
+    const aSnap = await getDoc(allowDoc(email));
+    isAllowed = aSnap.exists();
+
+    const cSnap = await getDoc(coachDoc(email));
+    isCoach = cSnap.exists() && (cSnap.data()?.role === "coach");
+
+    if(isCoach) roleState.textContent = "（教練）";
+  }
+
+  function setUI(){
+    if(!currentUser){
+      loginState.textContent = "尚未登入";
+      appPanel.style.display = "none";
+      adminPanel.style.display = "none";
+      gateMsg.textContent = "";
+      return;
+    }
+
+    loginState.textContent = `已登入：${currentUser.email || ""}`;
+
+    if(!isAllowed){
+      appPanel.style.display = "none";
+      adminPanel.style.display = "none";
+      gateMsg.textContent = "你不在允許名單內（請教練把你的 email 加入名單）";
+      return;
+    }
+
+    gateMsg.textContent = "";
+    appPanel.style.display = "block";
+    userTip.textContent = `使用者：${currentUser.email}`;
+
+    adminPanel.style.display = isCoach ? "block" : "none";
+  }
+
+  // 避開上一筆
+  function signature(cards){ return cards.map(c => `${c.round}|${c.move}|${c.rule}`).join("||"); }
+
+  async function getLastSig(email){
+    const snap = await getDoc(recordsMetaDoc(email));
+    return snap.exists() ? (snap.data()?.lastSig || "") : "";
+  }
+
+  async function setLastSig(email, sig){
+    await setDoc(recordsMetaDoc(email), { lastSig: sig }, { merge:true });
+  }
+
+  function renderCards(cards){
+    cardsBox.innerHTML = "";
+    cards.forEach((c, idx) => {
+      const el = document.createElement("div");
+      el.className = "card";
+      el.innerHTML = `
+        <div class="card-inner">
+          <div class="face back">CLICK</div>
+          <div class="face front">
+            <div class="round">Round ${idx+1} · ${c.round}</div>
+            <div class="move">${c.move}</div>
+            <div class="rule">規則：${c.rule}</div>
+          </div>
+        </div>
+      `;
+      el.addEventListener("click", () => el.classList.toggle("flip"));
+      cardsBox.appendChild(el);
+    });
+  }
+
+  function getRatings(){
+    const v = (id) => Number($(id).value);
+    return {
+      music: v("r_music"),
+      texture: v("r_texture"),
+      speed: v("r_speed"),
+      move: v("r_move"),
+      overall: v("r_overall")
+    };
+  }
+
+  function bindRanges(){
+    const bind = (rid, sid) => {
+      const r = $(rid), s = $(sid);
+      const fn = () => s.textContent = String(r.value);
+      r.addEventListener("input", fn);
+      fn();
+    };
+    bind("r_music","s_music");
+    bind("r_texture","s_texture");
+    bind("r_speed","s_speed");
+    bind("r_move","s_move");
+    bind("r_overall","s_overall");
+  }
+  bindRanges();
+
+  async function makePreview(){
+    if(!currentUser?.email) return;
+
+    const email = currentUser.email.toLowerCase();
+    const lastSig = await getLastSig(email);
+
+    let tries = 0;
+    let cards = null;
+    let sig = "";
+
+    while(tries < 12){
+      tries++;
+      const cardsTry = fixedRounds.map((round) => {
+        const move = shuffle(pool[round])[0];
+        const rule = shuffle(rules)[0];
+        return { round, move, rule };
+      });
+
+      sig = signature(cardsTry);
+      if(sig !== lastSig){
+        cards = cardsTry;
+        break;
+      }
+    }
+
+    if(!cards){
+      cards = fixedRounds.map((round) => ({
+        round,
+        move: shuffle(pool[round])[0],
+        rule: shuffle(rules)[0]
+      }));
+      sig = signature(cards);
+    }
+
+    const ts = Date.now();
+    preview = { ts, cards, sig };
+
+    shareTitle.textContent = `BATTLE TRAINING · ${currentUser.email}`;
+    shareTime.textContent = `預覽時間：${nowText(ts)}`;
+
+    renderCards(cards);
+
+    btnReroll.disabled = false;
+    btnConfirm.disabled = false;
+    btnShot.disabled = false;
+  }
+
+  async function confirmRecord(){
+    if(!currentUser?.email || !preview) return;
+
+    btnConfirm.disabled = true;
+
+    const email = currentUser.email.toLowerCase();
+    const ts = Date.now();
+    const ratings = getRatings();
+
+    const docData = { ts, email, cards: preview.cards, sig: preview.sig, ratings };
+
+    await addDoc(recordsItemsCol(email), docData);
+    await setLastSig(email, preview.sig);
+
+    shareTime.textContent = `✅ 已確認：${nowText(ts)}`;
+    await loadMyHistory();
+
+    btnConfirm.disabled = false;
+  }
+
+  function renderHistory(listEl, items){
+    listEl.innerHTML = "";
+    if(items.length === 0){
+      const div = document.createElement("div");
+      div.className = "pill";
+      div.innerHTML = `<div class="muted">尚無紀錄</div>`;
+      listEl.appendChild(div);
+      return;
+    }
+
+    items.forEach(it => {
+      const div = document.createElement("div");
+      div.className = "pill";
+      const r = it.ratings || {};
+      div.innerHTML = `
+        <b>${new Date(it.ts).toLocaleString()}</b>
+        <div class="muted">整體：${r.overall ?? "-"}｜音樂：${r.music ?? "-"}｜質地：${r.texture ?? "-"}｜速度差：${r.speed ?? "-"}｜保持移動：${r.move ?? "-"}</div>
+      `;
+      listEl.appendChild(div);
+    });
+  }
+
+  function avg(items, key){
+    if(items.length === 0) return 0;
+    const s = items.reduce((acc, it) => acc + Number(it.ratings?.[key] || 0), 0);
+    return s / items.length;
+  }
+
+  function drawCharts(lineCanvas, barCanvas, items, holder){
+    const labels = items.map(it => new Date(it.ts).toLocaleDateString());
+    const overall = items.map(it => Number(it.ratings?.overall || 0));
+
+    const barLabels = ["音樂性","質地","速度差","保持移動","整體"];
+    const barData = [avg(items,"music"), avg(items,"texture"), avg(items,"speed"), avg(items,"move"), avg(items,"overall")];
+
+    if(holder.line) holder.line.destroy();
+    if(holder.bar) holder.bar.destroy();
+
+    holder.line = new Chart(lineCanvas, {
+      type: "line",
+      data: { labels, datasets: [{ label:"整體分", data: overall }] },
+      options: { responsive:true, scales: { y: { min:0, max:5, ticks:{ stepSize:1 } } } }
+    });
+
+    holder.bar = new Chart(barCanvas, {
+      type: "bar",
+      data: { labels: barLabels, datasets: [{ label:"平均分", data: barData }] },
+      options: { responsive:true, scales: { y: { min:0, max:5, ticks:{ stepSize:1 } } } }
+    });
+  }
+
+  async function loadHistory(email){
+    const q = query(recordsItemsCol(email), orderBy("ts","desc"), limit(10));
+    const snap = await getDocs(q);
+    const items = [];
+    snap.forEach(d => items.push(d.data()));
+    return items;
+  }
+
+  async function loadMyHistory(){
+    if(!currentUser?.email) return;
+    const email = currentUser.email.toLowerCase();
+    const items = await loadHistory(email);
+
+    renderHistory(myHistory, items);
+
+    const ordered = [...items].reverse();
+    drawCharts(chartLineEl, chartBarEl, ordered, {
+      get line(){return chartLine}, set line(v){chartLine=v},
+      get bar(){return chartBar}, set bar(v){chartBar=v}
+    });
+  }
+
+  async function refreshStudentSelect(){
+    if(!isCoach) return;
+    studentSelect.innerHTML = `<option value="">（選擇學生）</option>`;
+
+    const snap = await getDocs(collection(db, ALLOWLIST_COL));
+    const emails = [];
+    snap.forEach(d => {
+      const id = (d.id || "").toLowerCase();
+      if(id) emails.push(id);
+    });
+
+    emails.sort();
+    emails.forEach(e => {
+      const opt = document.createElement("option");
+      opt.value = e;
+      opt.textContent = e;
+      studentSelect.appendChild(opt);
+    });
+  }
+
+  async function adminAdd(){
+    if(!isCoach) return;
+    const email = (addEmail.value || "").trim().toLowerCase();
+    if(!email.includes("@")){
+      adminMsg.textContent = "請輸入正確 email";
+      return;
+    }
+    await setDoc(allowDoc(email), { role:"student", updatedAt: Date.now() }, { merge:true });
+    adminMsg.textContent = `✅ 已新增：${email}`;
+    addEmail.value = "";
+    await refreshStudentSelect();
+  }
+
+  async function adminRemove(){
+    if(!isCoach) return;
+    const email = (removeEmail.value || "").trim().toLowerCase();
+    if(!email.includes("@")){
+      adminMsg.textContent = "請輸入正確 email";
+      return;
+    }
+    await deleteDoc(allowDoc(email));
+    adminMsg.textContent = `🗑️ 已移除：${email}`;
+    removeEmail.value = "";
+    await refreshStudentSelect();
+  }
+
+  async function loadStudent(){
+    if(!isCoach) return;
+    const email = (studentSelect.value || "").trim().toLowerCase();
+    if(!email){
+      adminMsg.textContent = "請先選學生";
+      return;
+    }
+
+    const items = await loadHistory(email);
+    studentArea.style.display = "block";
+    studentTitle.textContent = email;
+    studentMeta.textContent = `最近 ${items.length} 筆（只包含確認紀錄）`;
+
+    renderHistory(studentHistory, items);
+
+    const ordered = [...items].reverse();
+    drawCharts(chartLineStuEl, chartBarStuEl, ordered, {
+      get line(){return chartLineStu}, set line(v){chartLineStu=v},
+      get bar(){return chartBarStu}, set bar(v){chartBarStu=v}
+    });
+  }
+
+  btnAdd.addEventListener("click", adminAdd);
+  btnRemove.addEventListener("click", adminRemove);
+  btnLoadStudent.addEventListener("click", loadStudent);
+
+  async function exportImage(){
+    const area = $("shareArea");
+    btnShot.disabled = true;
+
+    const canvas = await html2canvas(area, { backgroundColor: null, scale: 2 });
+    const a = document.createElement("a");
+    a.download = `battle_training_${Date.now()}.png`;
+    a.href = canvas.toDataURL("image/png");
+    a.click();
+
+    btnShot.disabled = false;
+  }
+  btnShot.addEventListener("click", exportImage);
+
+  btnStart.addEventListener("click", async () => { await makePreview(); });
+  btnReroll.addEventListener("click", async () => { await makePreview(); });
+  btnConfirm.addEventListener("click", async () => { await confirmRecord(); });
+
+  // =========================
+  // Auth state（核心）
+  // =========================
+  onAuthStateChanged(auth, async (user) => {
+    currentUser = user || null;
+
+    preview = null;
+    cardsBox.innerHTML = "";
+    btnReroll.disabled = true;
+    btnConfirm.disabled = true;
+    btnShot.disabled = true;
+    shareTitle.textContent = "—";
+    shareTime.textContent = "—";
+    gateMsg.textContent = "";
+    roleState.textContent = "";
+
+    if(!currentUser){
+      isAllowed = false;
+      isCoach = false;
+      setUI();
+      return;
+    }
+
+    // 先顯示已登入（避免你覺得沒登入）
+    loginState.textContent = `已登入：${currentUser.email || ""}`;
+
+    try{
+      await checkGate(currentUser);
+      setUI();
+
+      if(isAllowed) await loadMyHistory();
+      if(isCoach){
+        await refreshStudentSelect();
+      }
+    }catch(e){
+      debugMsg.textContent = e?.code ? `gate: ${e.code}` : "讀取權限/資料發生錯誤";
+      isAllowed = false;
+      isCoach = false;
+      setUI();
+    }
+  });
+
+</script>
+</body>
+</html>
